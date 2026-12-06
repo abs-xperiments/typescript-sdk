@@ -81,6 +81,8 @@ Task access is decided by the principal alone. A tool's `scopeChallenge` runs on
 | `update(taskId, inputResponses, access?)` | Deliver answers; `false` when the task is not found. Unknown keys are ignored, partial answers accepted. Check each answer against the request it answers and throw a `ProtocolError` (`-32602`) for one that does not fit.               |
 | `cancel(taskId, access?)`                 | Cooperative; resolves on acknowledgement. Idempotent on terminal tasks.                                                                                                                                                                   |
 
+A store outside the SDK makes the two checks with the functions `InMemoryTaskStore` uses: `assertValidInputResponse(key, request, response)` for each answer in `update`, and `findUncoveredInputRequest(requests, clientCapabilities)` before the task asks for input.
+
 How the work behind a task runs — a queue, a workflow engine, a durable-execution runtime — is invisible to the SDK. The store is also where a writer API lives if your execution needs one; `InMemoryTaskStore.handle` is the reference shape.
 
 ## Wire notes

@@ -18,6 +18,7 @@
 export type { InMemoryTaskStoreOptions, TaskHandle } from './inMemoryStore';
 export { InMemoryTaskStore } from './inMemoryStore';
 export type { CreateTaskParams, TaskAccess, TaskStore } from './store';
+export { assertValidInputResponse, findUncoveredInputRequest } from './storeHelpers';
 export type { CreateTaskOptions, TasksExtensionOptions, TaskToolResult } from './tasksExtension';
 export { declaresTasksExtension, TasksExtension } from './tasksExtension';
 export type {

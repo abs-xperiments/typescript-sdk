@@ -8,16 +8,9 @@
 
 import type { DetailedTask, Task, TaskStatus } from '@modelcontextprotocol/core/ext/tasks';
 import type { CallToolResult, ClientCapabilities, InputRequests, InputResponses } from '@modelcontextprotocol/core-internal';
-import {
-    codecForVersion,
-    missingClientCapabilities,
-    MODERN_WIRE_REVISION,
-    ProtocolError,
-    ProtocolErrorCode,
-    requiredClientCapabilitiesForInputRequest
-} from '@modelcontextprotocol/core-internal';
 
 import type { CreateTaskParams, TaskAccess, TaskStore } from './store';
+import { assertValidInputResponse, findUncoveredInputRequest } from './storeHelpers';
 
 interface PendingInput {
     requests: InputRequests;
@@ -158,11 +151,7 @@ export class InMemoryTaskStore implements TaskStore {
         const accepted: InputResponses = {};
         for (const [key, response] of Object.entries(inputResponses)) {
             if (!Object.hasOwn(pending.requests, key) || Object.hasOwn(pending.responses, key)) continue;
-            const method = pending.requests[key]!.method;
-            const outcome = codecForVersion(MODERN_WIRE_REVISION).validateInputResponse(method, response);
-            if (!outcome.ok && outcome.reason === 'invalid') {
-                throw new ProtocolError(ProtocolErrorCode.InvalidParams, `inputResponses["${key}"] is not a valid ${method} result`);
-            }
+            assertValidInputResponse(key, pending.requests[key]!, response);
             accepted[key] = response;
         }
         Object.assign(pending.responses, accepted);
@@ -221,17 +210,13 @@ export class InMemoryTaskStore implements TaskStore {
                     );
                 }
                 // The creating request's capabilities bound what the task may ask for, as on an in-band input request.
-                if (current.clientCapabilities !== undefined) {
-                    for (const [key, request] of Object.entries(requests)) {
-                        const required = requiredClientCapabilitiesForInputRequest(request);
-                        if (required !== undefined && missingClientCapabilities(required, current.clientCapabilities) !== undefined) {
-                            return Promise.reject(
-                                new Error(
-                                    `Task "${taskId}" cannot request input "${key}" (${request.method}): the client did not declare the capability for it`
-                                )
-                            );
-                        }
-                    }
+                const uncovered = findUncoveredInputRequest(requests, current.clientCapabilities);
+                if (uncovered !== undefined) {
+                    return Promise.reject(
+                        new Error(
+                            `Task "${taskId}" cannot request input "${uncovered.key}" (${uncovered.method}): the client did not declare the capability for it`
+                        )
+                    );
                 }
                 return new Promise<InputResponses>((resolve, reject) => {
                     const signal = current.abort.signal;
