@@ -75,6 +75,14 @@ export const REQUIREMENTS: Record<string, Requirement> = {
         addedInSpecVersion: '2026-07-28',
         note: 'The extension is served on 2026-07-28 requests only; entryModern is the modern-era arm.'
     },
+    'typescript:tasks:store:shared-file-contract': {
+        source: 'sdk',
+        behavior:
+            'A TaskStore that keeps nothing in memory (FileTaskStore from examples/ext-tasks-persistent) meets every TaskStore contract case, alone and across two store objects over the same file: one creates and drives each task, the other reads, answers and cancels it.',
+        transports: ['entryModern'],
+        addedInSpecVersion: '2026-07-28',
+        note: 'A store-level contract with no wire traffic; one modern-era arm is enough.'
+    },
     'typescript:tasks:tool-with-output-schema': {
         source: 'sdk',
         behavior:

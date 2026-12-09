@@ -85,6 +85,32 @@ A store outside the SDK makes the two checks with the functions `InMemoryTaskSto
 
 How the work behind a task runs — a queue, a workflow engine, a durable-execution runtime — is invisible to the SDK. The store is also where a writer API lives if your execution needs one; `InMemoryTaskStore.handle` is the reference shape.
 
+## Stores behind stateless HTTP
+
+`createMcpHandler` builds a server per request, and behind a load balancer or on a serverless host the next `tasks/get` may reach another instance. Every instance then needs its own store object over shared storage, and the store must keep nothing that lives in one process.
+
+What it persists per task: the status or the facts it is derived from, `createdAt` and `lastUpdatedAt`, `ttlMs`, the input requests and the answers received, the result or error, the bound `principal`, and the `clientCapabilities` the creating request declared.
+
+What it must not rely on: timers, abort signals, pending promises, or an in-memory copy of a record. Read storage on every call.
+
+- **Expiry** needs no timer: treat a task whose `createdAt + ttlMs` has passed as not found when you read it, and delete it when convenient.
+- **Existing work**: pass what identifies it in `tasks.create(ctx, { context })`, such as a workflow id, and derive the task's status from that work's state when `get` reads it.
+- **Cancel** records the request and acknowledges it. The work settles however it settles; a task already terminal stays as it is.
+- **Input**: check a new request with `findUncoveredInputRequest` before the task enters `input_required`, since no later step can withdraw it, and check each answer in `update` with `assertValidInputResponse`:
+
+```ts
+import { assertValidInputResponse, findUncoveredInputRequest } from '@modelcontextprotocol/server/ext/tasks';
+
+const uncovered = findUncoveredInputRequest(requests, record.clientCapabilities);
+if (uncovered !== undefined) throw new Error(`the client did not declare the capability for "${uncovered.key}"`);
+
+for (const [key, response] of Object.entries(inputResponses)) {
+    if (Object.hasOwn(record.requests, key)) assertValidInputResponse(key, record.requests[key], response); // throws -32602
+}
+```
+
+[`examples/ext-tasks-persistent`](https://github.com/modelcontextprotocol/typescript-sdk/tree/main/examples/ext-tasks-persistent) is a store over one JSON file served by two instances: a task started on one is answered, completed and cancelled through the other.
+
 ## Wire notes
 
 - The extension is served on the 2026-07-28 revision. On a 2025-11-25 request, `tasks/get`, `tasks/update` and `tasks/cancel` answer `-32601`, and `tasks.create` throws, which the client sees as a tool error saying the tool needs 2026-07-28. The result encoder forwards `resultType: "task"` for `tools/call` verbatim. A task tool may declare an `outputSchema`: the handle is not validated against it. The result the task completes with must still conform, as any tool result must; the store does not check it, and a `TasksClientExtension` that started the task rejects one that does not.
